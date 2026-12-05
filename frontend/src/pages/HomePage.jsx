@@ -12,6 +12,8 @@ export default function HomePage({ onCompose } = {}) {
   const [globalSummarizing, setGlobalSummarizing] = useState(false);
   const [globalProgress, setGlobalProgress] = useState(null);
   const [search, setSearch] = useState('');
+  const [pendingTaskIds, setPendingTaskIds] = useState(new Set());
+  const [applyingTasks, setApplyingTasks] = useState(false);
 
   // Everything below is keyed by chat_id so any number of rows can be
   // expanded — with their own tab, data, and busy state — at once.
@@ -146,11 +148,33 @@ export default function HomePage({ onCompose } = {}) {
     } catch (err) { toast(err.message, 'error'); } finally { setRowBusy(p => ({ ...p, [chatId]: null })); }
   }
 
-  async function handleToggleTaskInRow(item) {
+  function toggleTaskPending(itemId) {
+    setPendingTaskIds(prev => {
+      const next = new Set(prev);
+      if (next.has(itemId)) next.delete(itemId); else next.add(itemId);
+      return next;
+    });
+  }
+
+  // Sequential because parallel writes to the JSON store overwrite each other;
+  // refreshes only the tasks so the page doesn't reload and lose the scroll position.
+  async function handleApplyTasks(items) {
+    setApplyingTasks(true);
     try {
-      await api.toggleActionItem(item.id, !item.completed);
-      await load();
-    } catch (err) { toast(err.message, 'error'); }
+      for (const item of items) await api.toggleActionItem(item.id, !item.completed);
+      setPendingTaskIds(prev => {
+        const next = new Set(prev);
+        items.forEach(i => next.delete(i.id));
+        return next;
+      });
+      toast(`${items.length} משימות עודכנו`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+      setPendingTaskIds(new Set());
+    } finally {
+      try { setActionItems(await api.getActionItems()); } catch (err) { toast(err.message, 'error'); }
+      setApplyingTasks(false);
+    }
   }
 
   async function handleTranscribe(chatId, msg) {
@@ -192,6 +216,7 @@ export default function HomePage({ onCompose } = {}) {
     const media = (data?.messages || []).filter(m => m.type === 'audio' || m.type === 'image');
     const ask = askState[chat.chat_id] || { messages: [], input: '', asking: false };
     const busy = rowBusy[chat.chat_id];
+    const pendingTasks = rowTasks.filter(t => pendingTaskIds.has(t.id));
 
     return (
       <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border-color)' }}>
@@ -268,6 +293,14 @@ export default function HomePage({ onCompose } = {}) {
                 {rowTasks.length === 0 ? (
                   <div className="empty-state"><p>אין משימות לקבוצה זו.</p></div>
                 ) : (
+                  <>
+                  {pendingTasks.length > 0 && (
+                    <div style={{ position: 'sticky', top: 0, marginBottom: 8 }}>
+                      <button className="btn btn-sm btn-success" onClick={() => handleApplyTasks(pendingTasks)} disabled={applyingTasks}>
+                        {applyingTasks ? 'מבצע...' : `✅ בצע (${pendingTasks.length})`}
+                      </button>
+                    </div>
+                  )}
                   <table className="data-table">
                     <thead>
                       <tr>
@@ -283,7 +316,7 @@ export default function HomePage({ onCompose } = {}) {
                         <tr key={item.id} style={item.completed ? { opacity: 0.6 } : undefined}>
                           <td className="row-id">#{item.id}</td>
                           <td>
-                            <input type="checkbox" checked={item.completed} onChange={() => handleToggleTaskInRow(item)} style={{ width: 18, height: 18 }} />
+                            <input type="checkbox" checked={item.completed !== pendingTaskIds.has(item.id)} onChange={() => toggleTaskPending(item.id)} disabled={applyingTasks} style={{ width: 18, height: 18 }} />
                           </td>
                           <td style={item.completed ? { textDecoration: 'line-through' } : undefined}>
                             {item.direction && (
@@ -299,6 +332,7 @@ export default function HomePage({ onCompose } = {}) {
                       ))}
                     </tbody>
                   </table>
+                  </>
                 )}
               </div>
             )}

@@ -213,7 +213,13 @@ export async function start() {
     fs.mkdirSync(AUTH_DIR, { recursive: true });
     const { state: auth, saveCreds } = await B.useMultiFileAuthState(AUTH_DIR);
     let version;
-    try { ({ version } = await B.fetchLatestBaileysVersion()); } catch { /* use the library default */ }
+    // WhatsApp rejects outdated client versions (code 405). The GitHub file fetchLatestBaileysVersion reads is gone (404),
+    // so ask web.whatsapp.com for the current version first; fall back to the old lookup, then the library default.
+    for (const fn of [B.fetchLatestWaWebVersion, B.fetchLatestBaileysVersion]) {
+      if (!fn) continue;
+      try { const r = await fn(); if (r && r.isLatest && r.version) { version = r.version; break; } } catch { /* try next */ }
+    }
+    log('using WhatsApp version', version ? version.join('.') : 'library default');
     const makeWASocket = B.default || B.makeWASocket;
     setState({ status: 'starting', lastError: null });
     const s = makeWASocket({

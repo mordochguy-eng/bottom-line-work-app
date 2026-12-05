@@ -23,6 +23,7 @@ export default function TasksPage() {
   // at once with a clear indent, not to hide it) — this tracks which ones
   // were manually collapsed, so the common case needs zero state.
   const [collapsedContacts, setCollapsedContacts] = useState(new Set());
+  const [selectedIds, setSelectedIds] = useState(new Set());
   const toast = useToast();
 
   async function load() {
@@ -37,6 +38,7 @@ export default function TasksPage() {
   }
 
   useEffect(() => { load(); }, []);
+  useEffect(() => { setSelectedIds(new Set()); }, [filter]);
 
   // Resume watching an already-running scan (e.g. after a page reload).
   useEffect(() => {
@@ -115,9 +117,26 @@ export default function TasksPage() {
     } catch (err) { toast(err.message, 'error'); }
   }
 
-  // Checking the box completes the task immediately and it drops off the
-  // active list right away — no separate confirm step for the common case
-  // of finishing one task at a time.
+  function toggleSelect(itemId) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(itemId)) next.delete(itemId); else next.add(itemId);
+      return next;
+    });
+  }
+
+  async function handleExecuteSelected() {
+    const count = selectedIds.size;
+    if (!count) return;
+    try {
+      // Sequential: parallel writes to the JSON store overwrite each other.
+      for (const id of selectedIds) await api.toggleActionItem(id, true);
+      setSelectedIds(new Set());
+      toast(`${count} משימות סומנו כבוצעו`, 'success');
+      setItems(await api.getActionItems());
+    } catch (err) { toast(err.message, 'error'); }
+  }
+
   async function handleToggleComplete(item) {
     try {
       await api.toggleActionItem(item.id, !item.completed);
@@ -404,9 +423,9 @@ export default function TasksPage() {
         <td>
           <input
             type="checkbox"
-            checked={item.completed}
-            onChange={() => handleToggleComplete(item)}
-            style={{ width: 18, height: 18 }}
+            checked={filter === 'active' ? selectedIds.has(item.id) : item.completed}
+            onChange={() => filter === 'active' ? toggleSelect(item.id) : handleToggleComplete(item)}
+            style={{ width: 18, height: 18, cursor: 'pointer' }}
           />
         </td>
       </tr>
@@ -510,9 +529,15 @@ export default function TasksPage() {
         {filter === 'active' && items.filter(i => !i.completed && !i.saved_for_later).length > 0 && (
           <>
             <span style={{ width: 1, height: 20, background: 'var(--border-color)', margin: '0 4px' }} />
-            <button className="btn btn-sm btn-danger" onClick={handleMarkAllComplete}>
-              ✅ סמן הכל כהושלם
-            </button>
+            {selectedIds.size > 0 ? (
+              <button className="btn btn-sm btn-success" onClick={handleExecuteSelected}>
+                ✅ בצע ({selectedIds.size})
+              </button>
+            ) : (
+              <button className="btn btn-sm btn-danger" onClick={handleMarkAllComplete}>
+                ✅ סמן הכל כהושלם
+              </button>
+            )}
           </>
         )}
         <span style={{ width: 1, height: 20, background: 'var(--border-color)', margin: '0 4px' }} />
