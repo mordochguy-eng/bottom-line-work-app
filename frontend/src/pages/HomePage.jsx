@@ -212,7 +212,7 @@ export default function HomePage({ onCompose } = {}) {
   function renderRowContent(chat) {
     const tab = rowTab[chat.chat_id] || 'summaries';
     const data = rowData[chat.chat_id];
-    const rowTasks = actionItems.filter(a => a.chat_id === chat.chat_id).sort((a, b) => (a.completed - b.completed) || (b.id - a.id));
+    const rowTasks = actionItems.filter(a => a.chat_id === chat.chat_id && !a.completed).sort((a, b) => b.id - a.id);
     const media = (data?.messages || []).filter(m => m.type === 'audio' || m.type === 'image');
     const ask = askState[chat.chat_id] || { messages: [], input: '', asking: false };
     const busy = rowBusy[chat.chat_id];
@@ -291,7 +291,7 @@ export default function HomePage({ onCompose } = {}) {
             {tab === 'tasks' && (
               <div style={{ overflowX: 'auto' }}>
                 {rowTasks.length === 0 ? (
-                  <div className="empty-state"><p>אין משימות לקבוצה זו.</p></div>
+                  <div className="empty-state"><p>אין משימות פתוחות לקבוצה זו.</p></div>
                 ) : (
                   <>
                   {pendingTasks.length > 0 && (
@@ -313,12 +313,12 @@ export default function HomePage({ onCompose } = {}) {
                     </thead>
                     <tbody>
                       {rowTasks.map(item => (
-                        <tr key={item.id} style={item.completed ? { opacity: 0.6 } : undefined}>
+                        <tr key={item.id}>
                           <td className="row-id">#{item.id}</td>
                           <td>
-                            <input type="checkbox" checked={item.completed !== pendingTaskIds.has(item.id)} onChange={() => toggleTaskPending(item.id)} disabled={applyingTasks} style={{ width: 18, height: 18 }} />
+                            <input type="checkbox" checked={pendingTaskIds.has(item.id)} onChange={() => toggleTaskPending(item.id)} disabled={applyingTasks} style={{ width: 18, height: 18 }} />
                           </td>
-                          <td style={item.completed ? { textDecoration: 'line-through' } : undefined}>
+                          <td>
                             {item.direction && (
                               <span className="badge badge-warning" style={{ marginLeft: 6, fontSize: '0.7rem' }}>
                                 {item.direction === 'waiting_on_them' ? '📤 מהם' : '📥 אצלי'}
