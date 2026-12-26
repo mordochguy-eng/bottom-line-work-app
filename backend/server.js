@@ -92,6 +92,10 @@ async function refreshWhatsappContactsCache() {
   }
 }
 
+app.get('/api/people', (req, res) => {
+  try { res.json(wa.getPeopleDirectory()); } catch (error) { handleError(res, error); }
+});
+
 app.get('/api/whatsapp-contacts', async (req, res) => {
   try {
     if (whatsappContactsCache.data && Date.now() - whatsappContactsCache.fetchedAt < WHATSAPP_CONTACTS_TTL_MS) {

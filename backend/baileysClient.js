@@ -195,6 +195,8 @@ function upsertContact(c) {
     id: c.id,
     name: c.name || prev.name || '',
     notify: c.notify || c.verifiedName || prev.notify || '',
+    lid: c.lid || prev.lid || '',
+    phoneNumber: c.phoneNumber || prev.phoneNumber || '',
   });
   markDirty();
 }
@@ -530,6 +532,36 @@ export async function getIndividualContacts() {
     out.push({ chat_id: toChatId(c.id), name: (c.name || c.notify || toChatId(c.id)).trim(), isSaved: !!(c.name && c.name.trim()) });
   }
   return out;
+}
+
+/** Who is who: phone-book name, phone and WhatsApp display name (memory only, no WhatsApp calls). */
+export function getPeopleDirectory() {
+  const people = new Map(); // any known id -> person
+  const personFor = (ids) => {
+    const keys = ids.filter(Boolean).map(toChatId);
+    const p = keys.map(k => people.get(k)).find(Boolean) || { ids: [], phone: '', savedName: '', displayName: '', chats: [] };
+    for (const k of keys) {
+      if (!p.ids.includes(k)) p.ids.push(k);
+      people.set(k, p);
+      if (k.endsWith('@c.us')) p.phone ||= phoneOf(k);
+    }
+    return p;
+  };
+  for (const c of contacts.values()) {
+    if (isGroupId(c.id)) continue;
+    const p = personFor([c.id, c.lid, c.phoneNumber]);
+    p.savedName ||= (c.name || '').trim();
+    p.displayName ||= (c.notify || '').trim();
+  }
+  for (const [chatId, arr] of messages) {
+    for (const m of arr) {
+      if (m.fromMe || !m.senderId) continue;
+      const p = personFor([m.senderId]);
+      if (m.senderName && m.senderName !== phoneOf(m.senderId) && m.senderName !== 'לא ידוע') p.displayName ||= m.senderName;
+      if (!p.chats.includes(chatId)) p.chats.push(chatId);
+    }
+  }
+  return [...new Set(people.values())];
 }
 
 // ---------- incoming notifications (in-memory queue read by messageListener) ----------

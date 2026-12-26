@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
+import { resolvePerson } from '../utils/people.js';
 
 const COLUMNS = [
   { direction: 'my_action', title: '📥 לטיפולי', done: 'בוצע', empty: 'אין כרגע משהו לטיפולך' },
@@ -17,6 +18,7 @@ const age = (days) => (days <= 0 ? 'מהיום' : days === 1 ? 'מאתמול' : 
 export default function FollowUpPage() {
   const [items, setItems] = useState([]);
   const [chats, setChats] = useState([]);
+  const [people, setPeople] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
@@ -30,7 +32,8 @@ export default function FollowUpPage() {
 
   async function load() {
     try {
-      const [a, c] = await Promise.all([api.getActionItems(), api.getChats()]);
+      const [a, c, p] = await Promise.all([api.getActionItems(), api.getChats(), api.getPeople().catch(() => [])]);
+      setPeople(p);
       setItems(a);
       setChats(c);
     } catch (err) { toast(err.message, 'error'); } finally { setLoading(false); }
@@ -47,7 +50,9 @@ export default function FollowUpPage() {
     try { await action(); await load(); } catch (err) { toast(err.message, 'error'); } finally { setBusy(false); }
   }
 
-  const personOf = (i) => i.person || (String(i.chat_id).endsWith('@g.us') ? chats.find(c => c.chat_id === i.chat_id)?.name : i.assignee) || i.assignee || 'לא ידוע';
+  const rawName = (i) => i.person || (String(i.chat_id).endsWith('@g.us') ? chats.find(c => c.chat_id === i.chat_id)?.name : i.assignee) || i.assignee || 'לא ידוע';
+  const whoIs = (i) => resolvePerson(i, rawName(i), people);
+  const personOf = (i) => whoIs(i).title;
   const groupOf = (i) => (String(i.chat_id).endsWith('@g.us') ? chats.find(c => c.chat_id === i.chat_id)?.name : '');
 
   const toggle = (id) => setChecked(prev => {
@@ -105,7 +110,7 @@ export default function FollowUpPage() {
     cardOrder.current[direction] = order;
     return sorted
       .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
-      .filter(([person, list]) => !term || list.some(i => `${person} ${i.task}`.includes(term)));
+      .filter(([person, list]) => !term || list.some(i => `${person} ${whoIs(i).sub} ${rawName(i)} ${i.task}`.includes(term)));
   }
 
   // Whoever had something just closed and still has open items.
@@ -151,7 +156,7 @@ export default function FollowUpPage() {
                 <div key={person} className="glass-card" style={{ padding: 14, marginBottom: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                     <strong>
-                      {col.direction === 'waiting_on_them' ? `ממתין מ־${person}` : person}
+                      {col.direction === 'waiting_on_them' && 'ממתין מ־'}<bdi>{person}</bdi>
                       {[...new Set(list.map(groupOf))].filter(g => g && g !== person).map(g => ` · ${g}`)}
                     </strong>
                     {list.length > 1 && (
@@ -160,6 +165,7 @@ export default function FollowUpPage() {
                       </button>
                     )}
                   </div>
+                  {whoIs(list[0]).sub && <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{whoIs(list[0]).sub}</div>}
                   {list.map(item => (
                     <div key={item.id} style={{ borderTop: '1px solid var(--border-color)', marginTop: 10, paddingTop: 10 }}>
                       <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>

@@ -18,6 +18,7 @@ export const api = {
   whatsappLogout: () => request('/whatsapp/logout', { method: 'POST' }),
 
   getChats: () => request('/chats'),
+  getPeople: () => request('/people'),
   getWhatsappContacts: () => request('/whatsapp-contacts'),
   syncChats: () => request('/chats/sync', { method: 'POST' }),
   toggleChatTracked: (chat_id, is_tracked) => request('/chats/toggle', { method: 'POST', body: JSON.stringify({ chat_id, is_tracked }) }),
