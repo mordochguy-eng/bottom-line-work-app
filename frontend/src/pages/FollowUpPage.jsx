@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 
@@ -25,6 +25,8 @@ export default function FollowUpPage() {
   const [lastClosed, setLastClosed] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const toast = useToast();
+  // Card order stays as first shown, so closing old items doesn't send the rest of a card far down.
+  const cardOrder = useRef({ my_action: [], waiting_on_them: [] });
 
   async function load() {
     try {
@@ -90,15 +92,27 @@ export default function FollowUpPage() {
     for (const i of items) {
       if (!isOpen(i) || (i.direction || 'my_action') !== direction) continue;
       const person = personOf(i);
-      if (term && !`${person} ${i.task}`.includes(term)) continue;
       if (!map.has(person)) map.set(person, []);
       map.get(person).push(i);
     }
     const urgency = (list) => (list.some(isOverdue) ? 100000 : 0) + Math.max(...list.map(i => daysSince(i.created_at)));
-    return [...map]
+    const sorted = [...map]
       .map(([person, list]) => [person, list.sort((a, b) => new Date(a.created_at) - new Date(b.created_at))])
       .sort((a, b) => urgency(b[1]) - urgency(a[1]));
+    const known = cardOrder.current[direction];
+    const added = sorted.map(([person]) => person).filter(p => !known.includes(p));
+    const order = known.length ? [...added, ...known] : added; // new people go on top
+    cardOrder.current[direction] = order;
+    return sorted
+      .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+      .filter(([person, list]) => !term || list.some(i => `${person} ${i.task}`.includes(term)));
   }
+
+  // Whoever had something just closed and still has open items.
+  const closedPeople = [...new Set(items.filter(i => lastClosed.includes(i.id)).map(personOf))];
+  const leftOver = closedPeople
+    .map(person => [person, items.filter(i => isOpen(i) && personOf(i) === person).length])
+    .filter(([, n]) => n > 0);
 
   if (loading) return <div className="empty-state">טוען...</div>;
 
@@ -181,6 +195,10 @@ export default function FollowUpPage() {
             <>
               <span>נסגרו {lastClosed.length} משימות</span>
               <button className="btn btn-sm" onClick={undo} disabled={busy}>בטל</button>
+              {leftOver.map(([person, n]) => (
+                <button key={person} className="btn btn-sm" onClick={() => setSearch(person)}>נשארו {n} אצל {person} · הצג</button>
+              ))}
+              {search && <button className="btn btn-sm" onClick={() => setSearch('')}>הצג את כולם</button>}
             </>
           )}
         </div>
