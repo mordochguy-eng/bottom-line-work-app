@@ -65,11 +65,6 @@ export default function FollowUpPage() {
     for (const id of lastClosed) await api.toggleActionItem(id, false);
     setLastClosed([]);
   });
-  const snooze = (item) => run(async () => {
-    await api.toggleActionItemSaved(item.id, true, 1);
-    toast('נדחה למחר', 'info');
-  });
-
   const addItem = (e) => {
     e.preventDefault();
     if (!form.person.trim() || !form.task.trim()) { toast('מלא שם ותיאור', 'error'); return; }
@@ -148,7 +143,6 @@ export default function FollowUpPage() {
                         {item.deadline && ` · יעד ${new Date(`${item.deadline}T00:00:00`).toLocaleDateString('he-IL')}${isOverdue(item) ? ' (באיחור)' : ''}`}
                       </div>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <button className="btn btn-sm" onClick={() => snooze(item)} disabled={busy}>דחה למחר</button>
                         {item.quote && <button className="btn btn-sm" onClick={() => setQuoteId(quoteId === item.id ? null : item.id)}>ההודעה</button>}
                       </div>
                       {quoteId === item.id && <div className="queue-reply-box" style={{ whiteSpace: 'pre-wrap' }}>{item.quote}</div>}
