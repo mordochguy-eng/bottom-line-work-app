@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import { localOnly } from './guard.js';
 import cron from 'node-cron';
 
 import * as db from './database.js';
@@ -16,6 +17,7 @@ import { runTracker, startTracker } from './tracker.js';
 import { startHistoryScan, getScanStatus } from './historyScan.js';
 
 const app = express();
+app.use(localOnly); // before cors: a foreign site gets 403 and no CORS headers
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
@@ -817,7 +819,7 @@ app.post('/api/whatsapp/logout', async (req, res) => {
   } catch (error) { handleError(res, error); }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`בשורה התחתונה — עבודה: השרת רץ על פורט ${PORT}`);
   startMessageListener();
   startTracker();
