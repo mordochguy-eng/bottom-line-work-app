@@ -166,6 +166,8 @@ function toStored(wam) {
     text: ex.text,
     ts: tsOf(wam),
   };
+  const q = content.extendedTextMessage?.contextInfo?.quotedMessage;
+  if (q) stored.quoted = String(q.conversation || q.extendedTextMessage?.text || '').slice(0, 2000);
   if (ex.media) {
     try { stored.raw = JSON.stringify(wam, B.BufferJSON.replacer); } catch { /* ignore */ }
   }
@@ -252,7 +254,13 @@ export async function start() {
         log('connection closed, code=', code);
         sock = null;
         if (code === B.DisconnectReason.loggedOut) {
-          setState({ status: 'loggedOut', user: null, qr: null, qrDataUrl: null, lastError: 'התנתקת מהוואטסאפ (נמחק מהמכשירים המקושרים). צריך לסרוק QR מחדש.' });
+          // The saved login is dead (e.g. the phone was replaced and linked devices were wiped).
+          // Drop it and start a fresh session, so a new QR shows up in Settings without any button.
+          setState({ status: 'loggedOut', user: null, qr: null, qrDataUrl: null, lastError: 'התנתקת מהוואטסאפ (נמחק מהמכשירים המקושרים). נוצר QR חדש לסריקה...' });
+          log('logged out — wiping saved login and starting a new pairing');
+          try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch (e) { log('could not wipe auth dir:', e.message); }
+          reconnectAttempts = 0;
+          scheduleReconnect(1000);
           return;
         }
         if (code === B.DisconnectReason.connectionReplaced) {
@@ -399,7 +407,7 @@ export async function fetchLastIncomingMessages(minutes = 10080) {
   for (const [chatId, arr] of messages) {
     for (const m of arr) {
       if (m.fromMe || !m.text || m.ts < cutoff) continue;
-      out.push({ chatId, isGroup: isGroupId(chatId), senderName: m.senderName, text: m.text, timestamp: m.ts });
+      out.push({ chatId, isGroup: isGroupId(chatId), senderName: m.senderName, text: m.text, quoted: m.quoted, timestamp: m.ts });
     }
   }
   return out;

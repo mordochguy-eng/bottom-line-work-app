@@ -4,6 +4,7 @@ import cron from 'node-cron';
 
 import * as db from './database.js';
 import * as wa from './baileysClient.js';
+import { findReplies } from './shacharReplies.js';
 import { UPLOAD_DIR } from './baileysClient.js';
 import fs from 'fs';
 import path from 'path';
@@ -521,6 +522,13 @@ app.post('/api/live-insights/toggle', async (req, res) => {
     const updated = await db.saveSettings({ liveInsightsEnabled: enabled });
     res.json(updated);
   } catch (error) { handleError(res, error); }
+});
+
+// דשבורד "שחר און" (קובץ מקומי — Origin הוא null) קורא תשובות מתאמות; אתרים אחרים נדחים
+app.post('/api/shachar/replies', async (req, res) => {
+  const origin = req.headers.origin;
+  if (origin && origin !== 'null' && !/^http:\/\/localhost(:\d+)?$/.test(origin)) return res.status(403).json({ error: 'forbidden' });
+  try { res.json(findReplies(await wa.fetchLastIncomingMessages(60 * 24 * 30), req.body || {})); } catch (error) { handleError(res, error); }
 });
 
 app.post('/api/message-listener/sync-now', async (req, res) => {
