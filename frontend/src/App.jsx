@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ToastProvider } from './components/Toast.jsx';
 import { api } from './api.js';
+import FollowUpPage from './pages/FollowUpPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import GroupsPage from './pages/GroupsPage.jsx';
 import TasksPage from './pages/TasksPage.jsx';
@@ -11,7 +12,8 @@ import SettingsPage from './pages/SettingsPage.jsx';
 import WhatsAppStatusBanner from './components/WhatsAppStatusBanner.jsx';
 
 const NAV_ITEMS = [
-  { key: 'home', label: 'דף הבית', icon: '🏠' },
+  { key: 'home', label: 'מעקב', icon: '🎯' },
+  { key: 'summaries', label: 'סיכומים', icon: '📰' },
   { key: 'groups', label: 'קבוצות מעקב', icon: '💬' },
   { key: 'tasks', label: 'משימות', icon: '✅' },
   { key: 'queue', label: 'תור אישור תגובות', icon: '📥' },
@@ -46,7 +48,8 @@ function AppInner() {
   }, []);
 
   const Page = {
-    home: HomePage,
+    home: FollowUpPage,
+    summaries: HomePage,
     groups: GroupsPage,
     tasks: TasksPage,
     queue: ApprovalQueuePage,

@@ -1,14 +1,10 @@
 import * as db from './database.js';
 import * as wa from './baileysClient.js';
-import { draftAutoReply, analyzeMessageForAction } from './gemini.js';
+import { draftAutoReply } from './gemini.js';
 
-// Single polling loop over the in-memory notification queue (filled by baileysClient), feeding two
-// independent pipelines per incoming message:
-//   1. Auto-reply drafting (1:1 only, contact/FAQ-gated) -> approval queue.
-//   2. Live insight extraction (every chat, group or 1:1) -> action items.
-// Both read the SAME queue, so they must share one poller rather than each
-// running their own — two independent pollers would each steal half the
-// notifications from the other.
+// Polling loop over the in-memory notification queue (filled by baileysClient) that drafts
+// auto-replies (1:1 only, contact/FAQ-gated) into the approval queue.
+// Task tracking is done per conversation in tracker.js.
 //
 // While the computer is off nothing is collected; WhatsApp usually redelivers recent
 // missed messages when the connection comes back (they arrive through the same queue).
@@ -61,57 +57,24 @@ async function runAutoReply(settings, parsed) {
   return true;
 }
 
-async function runLiveInsights(settings, parsed) {
-  if (!settings.liveInsightsEnabled) return false;
-  const chats = await db.getChats();
-  const chat = chats.find(c => c.chat_id === parsed.chatId);
-  // "לידיעה" groups are informational by nature and rarely need action.
-  if (chat?.profile_type === 'info') return false;
-  const chatName = chat?.name || parsed.senderName;
-
-  const result = await analyzeMessageForAction(settings.geminiApiKey, {
-    senderName: parsed.senderName,
-    chatName,
-    isGroup: parsed.isGroup,
-    text: parsed.text
-  });
-  if (result?.needsAction && result.task) {
-    await db.insertActionItems(parsed.chatId, [{
-      task: result.task,
-      category: result.category || null,
-      assignee: parsed.senderName,
-      deadline: result.deadline || null,
-      created_at: parsed.timestamp ? new Date(parsed.timestamp * 1000).toISOString() : new Date().toISOString()
-    }]);
-    return true;
-  }
-  return false;
-}
-
 /** Pops and processes exactly one notification. Returns whether one was found (i.e. whether the queue might have more). */
 async function processOneNotification() {
   const settings = await db.getSettings();
-  if (!settings.autoReplyEnabled && !settings.liveInsightsEnabled) return { found: false };
+  if (!settings.autoReplyEnabled) return { found: false };
 
   const notification = await wa.receiveNotification();
   if (!notification) return { found: false };
 
   let replyQueued = false;
-  let insightAdded = false;
   try {
     const parsed = notification.parsed;
     if (parsed && settings.geminiApiKey) {
-      const [r, i] = await Promise.all([
-        runAutoReply(settings, parsed).catch(err => { console.error('[messageListener] auto-reply error:', err.message); return false; }),
-        runLiveInsights(settings, parsed).catch(err => { console.error('[messageListener] live-insights error:', err.message); return false; })
-      ]);
-      replyQueued = r;
-      insightAdded = i;
+      replyQueued = await runAutoReply(settings, parsed).catch(err => { console.error('[messageListener] auto-reply error:', err.message); return false; });
     }
   } catch (err) {
     console.error('[messageListener] Error processing notification:', err.message);
   }
-  return { found: true, replyQueued, insightAdded };
+  return { found: true, replyQueued };
 }
 
 export function startMessageListener() {
@@ -139,13 +102,11 @@ export function stopMessageListener() {
 export async function drainQueueNow() {
   let consumed = 0;
   let repliesQueued = 0;
-  let insightsAdded = 0;
   for (let i = 0; i < DRAIN_SAFETY_CAP; i++) {
     const result = await processOneNotification();
     if (!result.found) break;
     consumed++;
     if (result.replyQueued) repliesQueued++;
-    if (result.insightAdded) insightsAdded++;
   }
-  return { consumed, repliesQueued, insightsAdded, hitSafetyCap: consumed === DRAIN_SAFETY_CAP };
+  return { consumed, repliesQueued, hitSafetyCap: consumed === DRAIN_SAFETY_CAP };
 }

@@ -63,7 +63,7 @@ export default function TasksPage() {
     }, 1500);
   }
 
-  const chatName = (chatId) => chats.find(c => c.chat_id === chatId)?.name || chatId;
+  const chatName = (chatId) => chatId === 'manual' ? 'הוספה ידנית' : chats.find(c => c.chat_id === chatId)?.name || chatId;
   const contactByChatId = useMemo(() => new Map(contacts.map(c => [c.chat_id, c])), [contacts]);
 
   // "אחראי" comes from Gemini as "who owes the action" — in a personal (1:1)

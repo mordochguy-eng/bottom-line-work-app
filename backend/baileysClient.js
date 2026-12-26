@@ -535,6 +535,15 @@ export async function getIndividualContacts() {
 // ---------- incoming notifications (in-memory queue read by messageListener) ----------
 export async function receiveNotification() { return queue.shift() || null; }
 
+/** Stored conversations (memory only, no WhatsApp calls) — read by tracker.js. */
+export function getStoredConversations() {
+  return [...messages].map(([chatId, arr]) => ({
+    chatId,
+    contactName: isGroupId(chatId) ? '' : (nameOfJid(toJid(chatId)) || arr.findLast(m => !m.fromMe)?.senderName || ''),
+    messages: arr,
+  }));
+}
+
 // ---------- health tracking (feeds the in-app status banner) ----------
 const trackSend = (fn) => async (...args) => {
   try { const r = await fn(...args); state.lastSend = { ok: true, at: Date.now() }; return r; }

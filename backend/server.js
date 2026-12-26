@@ -12,6 +12,7 @@ import * as gemini from './gemini.js';
 import * as scheduler from './scheduler.js';
 import * as sync from './sync.js';
 import { startMessageListener, drainQueueNow } from './messageListener.js';
+import { runTracker, startTracker } from './tracker.js';
 import { startHistoryScan, getScanStatus } from './historyScan.js';
 
 const app = express();
@@ -312,6 +313,17 @@ app.get('/api/action-items', async (req, res) => {
   try { res.json(await db.getActionItems()); } catch (error) { handleError(res, error); }
 });
 
+app.post('/api/action-items', async (req, res) => {
+  try {
+    const task = String(req.body.task || '').trim();
+    const person = String(req.body.person || '').trim();
+    if (!task || !person) return res.status(400).json({ error: 'חסרים שם ותיאור' });
+    const [created] = await db.insertActionItems('manual', [{ task, person, assignee: person, direction: req.body.direction, deadline: req.body.deadline || null }]);
+    if (!created) return res.status(409).json({ error: 'משימה דומה כבר קיימת ברשימה הידנית' });
+    res.json(created);
+  } catch (error) { handleError(res, error); }
+});
+
 app.post('/api/action-items/:id/toggle', async (req, res) => {
   try { res.json(await db.setActionItemCompleted(Number(req.params.id), req.body.completed)); } catch (error) { handleError(res, error); }
 });
@@ -532,7 +544,11 @@ app.post('/api/shachar/replies', async (req, res) => {
 });
 
 app.post('/api/message-listener/sync-now', async (req, res) => {
-  try { res.json(await drainQueueNow()); } catch (error) { handleError(res, error); }
+  try {
+    const replies = await drainQueueNow();
+    const tracked = await runTracker({ quietSec: 0 });
+    res.json({ ...replies, consumed: Math.max(replies.consumed, tracked.analyzed), insightsAdded: tracked.added });
+  } catch (error) { handleError(res, error); }
 });
 
 app.post('/api/history-scan/start', (req, res) => {
@@ -800,5 +816,6 @@ app.post('/api/whatsapp/logout', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`בשורה התחתונה — עבודה: השרת רץ על פורט ${PORT}`);
   startMessageListener();
+  startTracker();
   wa.start().catch(e => console.error('[whatsapp] start failed:', e.message)); // connects to WhatsApp (shows a QR in Settings on first run)
 });

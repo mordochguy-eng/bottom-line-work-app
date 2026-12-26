@@ -275,6 +275,8 @@ export async function insertActionItems(chatId, items) {
     direction: it.direction === 'waiting_on_them' ? 'waiting_on_them' : 'my_action',
     category: it.category || null,
     deadline: it.deadline || null,
+    person: it.person || null,
+    quote: it.quote || null,
     completed: false,
     saved_for_later: false,
     snoozed_until: null,
@@ -287,6 +289,14 @@ export async function insertActionItems(chatId, items) {
   const merged = [...all, ...created];
   await writeJson('action_items.json', merged);
   return created;
+}
+export async function getTrackerState() {
+  return readJson('tracker_state.json', {});
+}
+export async function setTrackerCursor(chatId, ts) {
+  const state = await getTrackerState();
+  state[chatId] = ts;
+  await writeJson('tracker_state.json', state);
 }
 export async function getActionItems() {
   return readJson('action_items.json', []);
