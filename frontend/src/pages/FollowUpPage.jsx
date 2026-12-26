@@ -21,7 +21,8 @@ export default function FollowUpPage() {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [quoteId, setQuoteId] = useState(null);
-  const [lastClosed, setLastClosed] = useState(null);
+  const [checked, setChecked] = useState(new Set()); // marked, waiting for the overall approval
+  const [lastClosed, setLastClosed] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const toast = useToast();
 
@@ -47,8 +48,23 @@ export default function FollowUpPage() {
   const personOf = (i) => i.person || (String(i.chat_id).endsWith('@g.us') ? chats.find(c => c.chat_id === i.chat_id)?.name : i.assignee) || i.assignee || 'לא ידוע';
   const groupOf = (i) => (String(i.chat_id).endsWith('@g.us') ? chats.find(c => c.chat_id === i.chat_id)?.name : '');
 
-  const complete = (item) => run(async () => { await api.toggleActionItem(item.id, true); setLastClosed(item); });
-  const undo = () => run(async () => { await api.toggleActionItem(lastClosed.id, false); setLastClosed(null); });
+  const toggle = (id) => setChecked(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  // Only what is still open counts: an item may have been closed elsewhere meanwhile.
+  const marked = items.filter(i => checked.has(i.id) && isOpen(i)).map(i => i.id);
+  // Sequential: parallel writes to the JSON store overwrite each other.
+  const approve = () => run(async () => {
+    for (const id of marked) await api.toggleActionItem(id, true);
+    setChecked(new Set());
+    setLastClosed(marked);
+  });
+  const undo = () => run(async () => {
+    for (const id of lastClosed) await api.toggleActionItem(id, false);
+    setLastClosed([]);
+  });
   const snooze = (item) => run(async () => {
     await api.toggleActionItemSaved(item.id, true, 1);
     toast('נדחה למחר', 'info');
@@ -108,13 +124,6 @@ export default function FollowUpPage() {
         <button className="btn btn-primary" disabled={busy}>הוסף</button>
       </form>
 
-      {lastClosed && (
-        <div className="glass-card" style={{ padding: 10, marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <span>נסגר: {lastClosed.task}</span>
-          <button className="btn btn-sm" onClick={undo} disabled={busy}>בטל</button>
-        </div>
-      )}
-
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18, alignItems: 'start' }}>
         {COLUMNS.map(col => {
           const groups = clusters(col.direction);
@@ -130,13 +139,15 @@ export default function FollowUpPage() {
                   </strong>
                   {list.map(item => (
                     <div key={item.id} style={{ borderTop: '1px solid var(--border-color)', marginTop: 10, paddingTop: 10 }}>
-                      <div>{item.task}</div>
+                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                        <input type="checkbox" checked={checked.has(item.id)} onChange={() => toggle(item.id)} disabled={busy} title={col.done} style={{ width: 18, height: 18, marginTop: 2, flexShrink: 0, cursor: 'pointer' }} />
+                        <span style={checked.has(item.id) ? { textDecoration: 'line-through', color: 'var(--text-secondary)' } : undefined}>{item.task}</span>
+                      </label>
                       <div style={{ fontSize: '0.8rem', color: isOverdue(item) ? 'var(--accent-danger)' : 'var(--text-secondary)', margin: '4px 0 8px' }}>
                         {age(daysSince(item.created_at))}
                         {item.deadline && ` · יעד ${new Date(`${item.deadline}T00:00:00`).toLocaleDateString('he-IL')}${isOverdue(item) ? ' (באיחור)' : ''}`}
                       </div>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <button className="btn btn-sm btn-success" onClick={() => complete(item)} disabled={busy}>{col.done}</button>
                         <button className="btn btn-sm" onClick={() => snooze(item)} disabled={busy}>דחה למחר</button>
                         {item.quote && <button className="btn btn-sm" onClick={() => setQuoteId(quoteId === item.id ? null : item.id)}>ההודעה</button>}
                       </div>
@@ -149,6 +160,23 @@ export default function FollowUpPage() {
           );
         })}
       </div>
+
+      {/* Sticky at the bottom so that nothing above it moves. */}
+      {(marked.length > 0 || lastClosed.length > 0) && (
+        <div className="glass-card" style={{ position: 'sticky', bottom: 12, zIndex: 20, padding: 12, marginTop: 14, background: '#fff', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          {marked.length > 0 ? (
+            <>
+              <button className="btn btn-success" onClick={approve} disabled={busy}>אשר ({marked.length}) שבוצעו</button>
+              <button className="btn" onClick={() => setChecked(new Set())} disabled={busy}>בטל סימון</button>
+            </>
+          ) : (
+            <>
+              <span>נסגרו {lastClosed.length} משימות</span>
+              <button className="btn btn-sm" onClick={undo} disabled={busy}>בטל</button>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }
