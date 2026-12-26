@@ -53,6 +53,13 @@ export default function FollowUpPage() {
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
+  // Marks a whole card, or clears it when everything in it is already marked.
+  const toggleAll = (list) => setChecked(prev => {
+    const next = new Set(prev);
+    const all = list.every(i => next.has(i.id));
+    for (const i of list) { if (all) next.delete(i.id); else next.add(i.id); }
+    return next;
+  });
   // Only what is still open counts: an item may have been closed elsewhere meanwhile.
   const marked = items.filter(i => checked.has(i.id) && isOpen(i)).map(i => i.id);
   // Sequential: parallel writes to the JSON store overwrite each other.
@@ -128,10 +135,17 @@ export default function FollowUpPage() {
               {!groups.length && <div className="glass-card empty-state">{col.empty}</div>}
               {groups.map(([person, list]) => (
                 <div key={person} className="glass-card" style={{ padding: 14, marginBottom: 12 }}>
-                  <strong>
-                    {col.direction === 'waiting_on_them' ? `ממתין מ־${person}` : person}
-                    {[...new Set(list.map(groupOf))].filter(g => g && g !== person).map(g => ` · ${g}`)}
-                  </strong>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <strong>
+                      {col.direction === 'waiting_on_them' ? `ממתין מ־${person}` : person}
+                      {[...new Set(list.map(groupOf))].filter(g => g && g !== person).map(g => ` · ${g}`)}
+                    </strong>
+                    {list.length > 1 && (
+                      <button className="btn btn-sm" style={{ flexShrink: 0 }} onClick={() => toggleAll(list)} disabled={busy}>
+                        {list.every(i => checked.has(i.id)) ? 'בטל סימון' : `סמן הכל (${list.length})`}
+                      </button>
+                    )}
+                  </div>
                   {list.map(item => (
                     <div key={item.id} style={{ borderTop: '1px solid var(--border-color)', marginTop: 10, paddingTop: 10 }}>
                       <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
